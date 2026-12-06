@@ -173,6 +173,21 @@ table.pt td{padding:3px 4px;border-bottom:1px solid #fff1}
  #bottom{padding:3px 8px calc(4px + env(safe-area-inset-bottom))}#bottom button{height:32px}
 }
 @media (max-height:600px){:root{--ch:28px}#unitPanel{max-height:56%}}
+#tutRoot{position:absolute;inset:0;z-index:56;display:none;pointer-events:none}
+#tutRoot.show{display:block}
+.tutPane{position:absolute;background:rgba(4,2,12,.62);pointer-events:auto}
+#tutRing{position:absolute;pointer-events:none;border:2.5px solid #ffd23f;border-radius:14px;box-shadow:0 0 0 2px #0008,0 0 14px #ffd23faa;animation:tutpulse 1s ease-in-out infinite;z-index:1}
+@keyframes tutpulse{from{box-shadow:0 0 0 2px #0008,0 0 8px #ffd23f88}to{box-shadow:0 0 0 2px #0008,0 0 18px #ffe680}}
+#tutHand{position:absolute;z-index:2;pointer-events:none;font-size:28px;filter:drop-shadow(0 2px 3px #000);transform-origin:20% 80%;animation:tutbob .7s ease-in-out infinite}
+@keyframes tutbob{from{transform:translateY(0)}to{transform:translateY(6px)}}
+#tutPath{position:absolute;inset:0;pointer-events:none;z-index:2;overflow:visible}
+#tutBubble{position:absolute;z-index:3;pointer-events:auto;width:min(332px,calc(100% - 16px));background:linear-gradient(#3a2a62,#241848);border:2px solid var(--gold);border-radius:16px;padding:10px 12px 10px;box-shadow:0 8px 28px #000c}
+#tutKicker{font-size:11px;font-weight:800;color:var(--gold2);margin-bottom:3px}
+#tutText{margin:0;font-size:13px;line-height:1.45;color:#f4ecd8}
+#tutBubble .tutBtns{display:flex;gap:8px;margin-top:10px}
+#tutSkip{flex:0 0 auto;padding:8px 12px;border-radius:10px;background:#1c1633;border:1px solid #fff2;font-weight:800;font-size:13px;color:#c8d0e8}
+#tutNext{flex:1;padding:8px 12px;border-radius:10px;background:linear-gradient(#ffe36e,#f2a516);color:#3a2203;font-weight:900;font-size:14px;box-shadow:0 2px 0 #8a5a10}
+@media (max-height:640px){#tutBubble{padding:8px 10px}#tutText{font-size:12.5px;line-height:1.4}#tutBubble .tutBtns{margin-top:8px}}
 @media (max-width:340px){.cdx .it span{word-break:break-all;font-size:8px}.cdx .rn{font-size:10px}}
 </style>
 </head>
@@ -220,6 +235,15 @@ table.pt td{padding:3px 4px;border-bottom:1px solid #fff1}
     <button id="setBtn">⚙️ 설정</button>
   </nav>
   <div id="modalRoot"></div>
+  <div id="tutRoot">
+    <div class="tutPane" id="tutP0"></div><div class="tutPane" id="tutP1"></div>
+    <div class="tutPane" id="tutP2"></div><div class="tutPane" id="tutP3"></div>
+    <div id="tutRing"></div><div id="tutHand">👆</div>
+    <svg id="tutPath"></svg>
+    <div id="tutBubble"><div id="tutKicker"></div><p id="tutText"></p>
+      <div class="tutBtns"><button type="button" id="tutSkip">건너뛰기</button><button type="button" id="tutNext">다음</button></div>
+    </div>
+  </div>
   <div id="title"><div><h1>슬롯 디펜스</h1><div class="sub">소환의 룰렛 · 어둠의 마왕군을 막아라</div></div><div><button id="titleBtn">⚔️ 게임 시작</button><button id="stageSelBtn">🗺️ 스테이지 선택</button><div class="note">실제 돈이 오가는 도박이 아닙니다 · 결제는 테스트 모드</div></div></div>
 </div>
 <script>
@@ -262,13 +286,14 @@ const later=(fn,ms)=>window.__instant?fn():setTimeout(fn,ms);
 const RACES=['human','elf','dwarf','orc','undead'];
 function defSave(){return{best:0,meta:0,up:{gold:0,hp:0,atk:0,spin:0},
   own:{leg:{human:false,elf:false,dwarf:false,orc:false,undead:false},core:0,revive:0,goldN:0,goldRace:'human',optSlots:0,reroll:0,noads:false,noadsBonus:false,bonusGold:0,vip:false},dailyDate:'',
-  codex:{},mute:false,runs:0,clears:0,seenHelp:false,buys:0,stageUnlock:1,stageClear:{},stageHard:{},curStage:1,bossSeen:{},diff:'normal'};}
+  codex:{},mute:false,runs:0,clears:0,seenHelp:false,buys:0,stageUnlock:1,stageClear:{},stageHard:{},curStage:1,bossSeen:{},diff:'normal',tutorialDone:false};}
 function loadSave(){try{const s=JSON.parse(localStorage.getItem(SAVE_KEY)||'null');const d=defSave();
   if(s){Object.assign(d,s);d.up=Object.assign(defSave().up,s.up||{});d.own=Object.assign(defSave().own,s.own||{});d.own.leg=Object.assign(defSave().own.leg,(s.own||{}).leg||{});d.codex=s.codex||{};
     if(s.stageUnlock==null){d.stageUnlock=s.clears>0?2:1;d.stageClear=s.clears>0?{1:true}:{};d.curStage=1;}   // 기존 저장 마이그레이션: 1스테이지 클리어 이력이 있으면 2스테이지 해금
     d.stageClear=Object.assign({},d.stageClear||{});d.stageHard=Object.assign({},d.stageHard||{});d.bossSeen=Object.assign({},d.bossSeen||{});
     d.diff=normDiff(s.diff);d.stageUnlock=Math.max(1,Math.min(11,d.stageUnlock|0||1));d.curStage=Math.max(1,Math.min(d.stageUnlock,d.curStage|0||1));}return d;}catch(e){return defSave();}}
 let SAVE=loadSave();
+let TUT={on:false,step:0,wait:'',hold:true,forceSpin:false,replay:false};
 function save(){try{localStorage.setItem(SAVE_KEY,JSON.stringify(SAVE));}catch(e){}}
 
 /* ---------- 사운드 (Web Audio) ---------- */
@@ -464,7 +489,7 @@ function newRun(){
   if(SAVE.own.vip&&SAVE.dailyDate!==today){SAVE.dailyDate=today;G.freeSpins+=10;G.dailyMsg=true;save();}
   recalcAll();
 }
-function startStage(n){n=Math.max(1,Math.min(STAGES.length,n|0));if(n>SAVE.stageUnlock)return false;SAVE.curStage=n;save();newRun();refreshAll();return true;}
+function startStage(n){n=Math.max(1,Math.min(STAGES.length,n|0));if(n>SAVE.stageUnlock)return false;SAVE.curStage=n;save();newRun();refreshAll();if(typeof maybeStartTut==='function')setTimeout(maybeStartTut,200);return true;}
 function modalOpen(){return $('modalRoot').children.length>0;}
 function findCell(u){
   const pref=baseOf(u).col;const order=[0,1,2,3].sort((a,b)=>Math.abs(a-pref)-Math.abs(b-pref)||a-b);
@@ -503,6 +528,7 @@ function doMerge(src,t,quiet){
     addFx({t:'text',x:t.x,y:t.y-26,s:TIERFX[t.star],col:gold?'#ffd23f':'#ffdf85',life:gold?1.6:1,big:1});
     if(gold){for(let k=0;k<14;k++)addFx({t:'spark',x:t.x,y:t.y,a:k/14*6.283,life:1.1,col:'#ffe680'});banner('👑 황금 장비 완성!',false);}
     Snd.play(gold?'gold':'merge');}
+  if(typeof tutOnAction==='function')tutOnAction('merge');
   return t;
 }
 function absorb(srcId,tgtId){
@@ -556,6 +582,7 @@ function symWeights(){
   w.prism+=cnt('prismup')*4;w.legend*=1+cnt('lucky')*.6;return w;}
 function rollSym(w){const ks=Object.keys(w);let r=Math.random()*ks.reduce((a,k)=>a+w[k],0);for(const k of ks){r-=w[k];if(r<=0)return k;}return ks[0];}
 function rollGrid(){
+  if(TUT.on&&TUT.forceSpin){TUT.forceSpin=false;G.forceJP=false;return['human','human','human','elf','elf','elf','orc','dwarf','undead'];}
   const w=symWeights();const g=[];for(let i=0;i<9;i++)g.push(rollSym(w));
   G.forceJP=false;
   if(G.jp>=CFG.jpMax){const t=RACES[ri(0,4)];g.fill(t);G.forceJP=true;}
@@ -606,6 +633,7 @@ function buildQueue(w){
 }
 function startWave(){
   if(G.phase!=='prep'||G.spinning||modalOpen())return;
+  if(typeof tutBlocks==='function'&&tutBlocks('wave'))return;
   G.phase='combat';G.mod=modOf(G.wave);G.queue=buildQueue(G.wave);G.waveTotal=G.queue.length;G.waveDone=0;
   G.spawnInt=Math.max(.38,(1.1-G.wave*.02)*.85);G.spawnT=.08;recalcAll();
   const b=bossOf(G.wave);
@@ -613,6 +641,7 @@ function startWave(){
   else if(G.mod)banner('심판 · '+G.mod.n+' ('+G.mod.d+')',false);
   else banner('웨이브 '+G.wave,false);
   refreshAll();
+  if(typeof tutOnAction==='function')tutOnAction('wave');
 }
 function spawnEnemy(kind,opt={}){
   const w=G.wave;let d,boss=false,key=kind;
@@ -723,6 +752,7 @@ function metaEarned(){return Math.floor((G.wave*1.5+G.kills/25+(G.cleared?30:0))
 function awardMeta(){const t=metaEarned();const d=t-G.metaAwarded;if(d>0){SAVE.meta+=d;G.metaAwarded=t;}
   if(G.wave>SAVE.best)SAVE.best=G.wave;save();return d;}
 function defeat(){
+  if(TUT.on){G.baseHp=Math.max(G.baseHp,1);G.enemies=[];G.queue=[];G.phase='prep';if(typeof tutOnAction==='function')tutOnAction('lose');return;}
   if(G.phase==='over')return;G.phase='over';Snd.play('lose');awardMeta();refreshAll();
   const g=G;later(()=>{if(G!==g||G.phase!=='over')return;if(isPaywall(G.wave))openPaywallOffer();else openGameOver();},700);
 }
@@ -1260,6 +1290,7 @@ function animateReels(grid,cb){
 }
 function spin(free){
   if(!G||G.spinning||modalOpen())return false;
+  if(tutBlocks('spin'))return false;
   if(['over','clear','cleared'].includes(G.phase))return false;
   if(!free){
     if(G.freeSpins>0)G.freeSpins--;
@@ -1275,7 +1306,10 @@ function spin(free){
     setTimeout(()=>reelEls.forEach(e=>e.classList.remove('win')),1500);
     const wm=$('winMsg');wm.textContent=res.msgs.join(' · ');wm.classList.add('show');setTimeout(()=>wm.classList.remove('show'),1800);
     if(res.jackpot){banner('🎰 JACKPOT!',false);Snd.play('big');}else if(res.lines.length){Snd.play(res.lines.length>1?'big':'win');}
+    if(TUT.on&&TUT.needUnits){if(G.units.length<3)spawnUnit({type:'dwarf',star:1},true);if(G.units.length<3)spawnUnit({type:'orc',star:1},true);
+      if(!findMergePair()&&G.units[0])spawnUnit({type:G.units[0].type,star:G.units[0].star},true);TUT.needUnits=false;}
     refreshAll();
+    if(typeof tutOnAction==='function')tutOnAction('spin');
   });
   return true;
 }
@@ -1427,8 +1461,9 @@ function openHelp(){
    <h3>🎲 랜덤 옵션</h3><p>소환된 유닛마다 랜덤 옵션(공속·흡혈·치명타 등)이 붙고, 합성하면 더 좋은 옵션이 남아요. 리롤도 가능!</p>
    <h3>👹 어둠의 마왕군</h3><p>슬라임 · 고블린 · 늑대(빠름) · 해골 병사 · 트롤(재생) · 암흑 기사(갑옷)가 기지(왼쪽)로 몰려와요. 5·25웨이브는 <b>심판 웨이브</b>(특수 규칙), 10 <b>고블린 왕</b> · 15 <b>붉은 비룡</b> · 20 <b>리치</b>(해골 소환) · 30 <b>마왕 드래곤</b>은 보스! 웨이브마다 <b>코어 3택1</b>.</p>
    <h3>⚠️ 강적 보스</h3><p>15웨이브 <b>붉은 비룡</b>과 30웨이브 <b>마왕 드래곤</b>은 갑옷이 매우 단단해 <b>전설 영웅</b>이나 <b>강화 코어</b> 없이는 사실상 클리어가 어려워요. 1~10웨이브는 무료로 충분히 즐길 수 있어요!</p>
-   <div class="btns"><button class="bigbtn gold" data-ok>알겠어요!</button></div>`);
+   <div class="btns" style="flex-wrap:wrap"><button class="bigbtn" data-tut>🎓 튜토리얼 다시 보기</button><button class="bigbtn gold" data-ok>알겠어요!</button></div>`);
   bind(ov,'[data-ok]',()=>ov.remove());
+  bind(ov,'[data-tut]',()=>{ov.remove();tutReplay();});
 }
 function diffToggleHtml(){const cur=normDiff(SAVE.diff);
   return`<div class="difrow" data-difbar><span>난이도</span>
@@ -1438,10 +1473,11 @@ function diffToggleHtml(){const cur=normDiff(SAVE.diff);
 function openSettings(){
   const ov=modal(`<h2>⚙️ 설정</h2>
    ${diffToggleHtml()}
-   <div class="btns" style="flex-direction:column"><button data-m>${SAVE.mute?'🔇 소리 꺼짐 (누르면 켜기)':'🔊 소리 켜짐 (누르면 끄기)'}</button><button data-new>🔄 현재 판 포기하고 새 게임</button><button data-stg>🗺️ 스테이지 선택</button><button data-reset class="bigbtn red">🗑 저장 데이터 전체 초기화</button></div>
+   <div class="btns" style="flex-direction:column"><button data-m>${SAVE.mute?'🔇 소리 꺼짐 (누르면 켜기)':'🔊 소리 켜짐 (누르면 끄기)'}</button><button data-tut>🎓 튜토리얼 다시 보기</button><button data-new>🔄 현재 판 포기하고 새 게임</button><button data-stg>🗺️ 스테이지 선택</button><button data-reset class="bigbtn red">🗑 저장 데이터 전체 초기화</button></div>
    <p style="text-align:center;color:var(--dim);margin-top:10px">최고 기록: 웨이브 ${SAVE.best} · 클리어 ${SAVE.clears}회 · 시작 ${SAVE.runs}회<br>결제 모드: ${PAYMENT_MODE==='TEST'?'🧪 테스트 (실결제 없음)':'LIVE'} · 통화 ${PRICING.currency}</p>`);
   bind(ov,'[data-diff]',el=>{setDiff(el.dataset.diff);ov.remove();openSettings();});
   bind(ov,'[data-m]',()=>{SAVE.mute=!SAVE.mute;save();ov.remove();refreshHud();openSettings();});
+  bind(ov,'[data-tut]',()=>{ov.remove();tutReplay();});
   bind(ov,'[data-new]',()=>{closeAll();awardMeta();newRun();refreshAll();});
   bind(ov,'[data-stg]',()=>{closeAll();openStageSelect(false);});
   bind(ov,'[data-reset]',()=>{if(confirm('정말 모든 데이터를 지울까요? (구매 내역 포함)')){localStorage.removeItem(SAVE_KEY);SAVE=loadSave();closeAll();newRun();refreshAll();}});
@@ -1463,7 +1499,8 @@ function applyCore(id){
 function openItemPick(){
   const cs=pickCores();
   const ov=modal(`<h2>🎁 코어 선택 (3택1)</h2><p style="text-align:center">다음 웨이브를 위한 코어를 하나 고르세요</p><div class="cards">${cs.map(c=>`<button class="card r${c.r}" data-core="${c.id}"><div class="ic">${c.e}</div><div><b>${c.n}</b>${(G.items[c.id]||0)?` <span style="color:#6fe39a">(보유 ×${G.items[c.id]})</span>`:''}<small>${c.d}</small></div></button>`).join('')}</div>`,{dismiss:false});
-  bind(ov,'[data-core]',el=>{applyCore(el.dataset.core);ov.remove();Snd.play('buy');nextWave();});
+  bind(ov,'[data-core]',el=>{applyCore(el.dataset.core);ov.remove();Snd.play('buy');nextWave();if(typeof tutOnAction==='function')tutOnAction('core');});
+  if(typeof tutOnAction==='function')tutOnAction('cleared');
 }
 function statsHtml(){return`<table class="pt"><tr><td>난이도</td><td><b>${diffOf().n}</b></td></tr><tr><td>도달 웨이브</td><td><b>${G.wave}</b> / ${CFG.finalWave}</td></tr><tr><td>처치한 적</td><td>${fmt(G.kills)}</td></tr><tr><td>소환 / 합성</td><td>${G.summons} / ${G.merges}</td></tr><tr><td>최고 장비 단계</td><td>${TNAME[G.maxTier]}</td></tr><tr><td>사용한 스핀</td><td>${G.spinsTotal}</td></tr><tr><td>최고 웨이브 기록</td><td><b style="color:#ffdf85">${SAVE.best}</b></td></tr><tr><td>이번 판 획득 💎</td><td>+${G.metaAwarded}</td></tr></table>`;}
 function reviveButtons(ov){
@@ -1532,6 +1569,147 @@ function openStageSelect(fromTitle){
     closeAll();startStage(n);$('title').classList.add('hide');toast(`스테이지 ${n} · ${STAGES[n-1].n} · ${diffOf().n}`);});
 }
 
+
+/* ---------- 인터랙티브 튜토리얼 ---------- */
+function tutHarnessSkip(){try{return sessionStorage.getItem('__skipTut')==='1';}catch(e){return false;}}
+const TUT_STEPS=[
+  {id:'welcome',wait:'next',hold:true,kicker:'1 / 9  ·  환영',
+    text:'어서 와요! 여기는 <b>슬롯 디펜스</b>예요. 오른쪽에서 몰려오는 적으로부터 왼쪽 <b>기지(성)</b>를 지켜 주세요.'},
+  {id:'spin',wait:'spin',hold:true,sel:'#spinBtn',kicker:'2 / 9  ·  소환',
+    text:'아래 노란색 <b>소환 스핀</b> 버튼을 눌러 보세요! 무료 스핀으로 종족 유닛을 소환할 수 있어요.'},
+  {id:'reels',wait:'next',hold:true,sel:'#machine',kicker:'3 / 9  ·  슬롯',
+    text:'3×3 슬롯의 심볼은 <b>5개 종족</b>이에요. 가로·세로·대각선으로 <b>같은 종족 3개</b>가 맞으면 그 종족 유닛이 소환돼요. 🌈 프리즘은 와일드, 👑 왕관 3개는 미스릴 유닛, 칸을 모두 채우면 <b>풀보드 잭팟</b>이에요!'},
+  {id:'merge',wait:'merge',hold:true,kicker:'4 / 9  ·  합성',
+    text:'<b>같은 단계</b> 유닛을 끌어다 놓으면 합성돼요. 종족이 달라도 단계만 같으면 OK! <b>천옷 → 가죽 → 철 → 미스릴 → 황금</b>으로 장비가 업그레이드되고, 대상의 종족은 유지돼요. 한번 합성해 보세요!'},
+  {id:'syn',wait:'next',hold:true,sel:'#unitPanel',kicker:'5 / 9  ·  시너지',
+    text:'전장 아래 정보 줄을 보세요. 같은 종족이 <b>2·4·6기</b> 모이면 시너지 보너스가 생겨요 (인간=공격, 엘프=공속, 드워프=체력…).'},
+  {id:'wave',wait:'wave',hold:true,sel:'#startBtn',sel2:'#ctrl',kicker:'6 / 9  ·  전투',
+    text:'준비가 되면 <b>▶ 웨이브 시작</b>을 누르세요. 유닛이 알아서 적을 공격해요. <b>⏩ 배속(최대 ×3)</b>과 <b>🔁 자동</b>도 쓸 수 있어요.'},
+  {id:'watch',wait:'cleared',hold:false,sel:'#cv',kicker:'6 / 9  ·  전투',
+    text:'잘하고 있어요! 유닛이 자동으로 싸워요. 웨이브가 끝나면 보상을 받아요.'},
+  {id:'core',wait:'core',hold:true,kicker:'7 / 9  ·  코어',
+    text:'웨이브를 클리어하면 <b>골드</b>도 받고, <b>코어 3개 중 1개</b>를 고를 수 있어요. 마음에 드는 코어를 골라 보세요!'},
+  {id:'tips',wait:'next',hold:true,sel:'#bottom',kicker:'8 / 9  ·  팁',
+    text:'<b>10·15·20·30웨이브</b>에는 보스가 나와요. 특히 15웨이브 붉은 비룡과 30웨이브 마왕 드래곤은 아주 단단해서 <b>전설 영웅, 강화 코어, 상점</b>이 도움이 돼요. ⬆️ 강화는 영구 업그레이드, 📚 도감, 설정에서 <b>보통/어려움</b> 난이도와 스테이지 선택을 할 수 있어요.'},
+  {id:'done',wait:'next',hold:true,kicker:'9 / 9  ·  완료',
+    text:'이제 직접 플레이해 보세요! 도움말과 설정에서 <b>튜토리얼 다시 보기</b>를 언제든 할 수 있어요.'}
+];
+function tutBlocks(kind){if(!TUT.on)return false;if(kind==='spin')return TUT.wait!=='spin';if(kind==='wave')return TUT.wait!=='wave';return false;}
+function maybeStartTut(){if(TUT.on||SAVE.tutorialDone||tutHarnessSkip())return;if(!$('title').classList.contains('hide'))return;tutStart(false);}
+function tutReplay(){closeAll();if(!G||G.stage!==1||G.wave!==1||G.phase!=='prep')startStage(1);setTimeout(()=>tutStart(true),220);}
+function tutStart(replay){
+  if(!G)return;
+  TUT.on=true;TUT.step=0;TUT.replay=!!replay;TUT.forceSpin=true;TUT.needUnits=true;TUT.hold=true;TUT.wait='next';TUT.handT=0;
+  G.auto=false;if(G.phase==='combat'){G.enemies=[];G.queue=[];G.phase='prep';}
+  $('tutRoot').classList.add('show');
+  $('tutSkip').onclick=()=>{Snd.play('click');tutEnd(true);};
+  $('tutNext').onclick=()=>{Snd.play('click');if(TUT.wait==='next')tutAdvance();};
+  tutRender();
+}
+function tutEnd(skip){
+  TUT.on=false;TUT.hold=false;TUT.wait='';TUT.forceSpin=false;TUT.needUnits=false;
+  SAVE.tutorialDone=true;SAVE.seenHelp=true;save();
+  const r=$('tutRoot');if(r)r.classList.remove('show');
+  const p=$('tutPath');if(p)p.innerHTML='';
+  if(skip)toast('튜토리얼을 건너뛰었어요. 설정에서 다시 볼 수 있어요.');
+  refreshAll();
+}
+function tutAdvance(){
+  if(!TUT.on)return;
+  TUT.step++;
+  if(TUT.step>=TUT_STEPS.length){tutEnd(false);toast('튜토리얼 완료! 이제 플레이해 보세요.');return;}
+  const st=TUT_STEPS[TUT.step];
+  TUT.wait=st.wait;TUT.hold=!!st.hold;
+  if(st.id==='spin'){TUT.forceSpin=true;TUT.needUnits=true;}
+  if(st.id==='done')$('tutNext').textContent='시작하기!';
+  else if(st.wait==='next')$('tutNext').textContent='다음';
+  tutRender();
+}
+function tutOnAction(kind){
+  if(!TUT.on)return;
+  if(kind==='lose'&&(TUT.wait==='cleared'||TUT.wait==='wave'||TUT.wait==='core')){
+    while(TUT.on&&TUT_STEPS[TUT.step].id!=='tips')tutAdvance();return;}
+  if(kind===TUT.wait)tutAdvance();
+}
+function tutAppRect(){return $('app').getBoundingClientRect();}
+function tutElRect(sel){const el=typeof sel==='string'?document.querySelector(sel):sel;if(!el)return null;const a=tutAppRect(),r=el.getBoundingClientRect();return{l:r.left-a.left,t:r.top-a.top,w:r.width,h:r.height};}
+function tutUnion(a,b){const l=Math.min(a.l,b.l),t=Math.min(a.t,b.t);return{l,t,w:Math.max(a.l+a.w,b.l+b.w)-l,h:Math.max(a.t+a.h,b.t+b.h)-t};}
+function tutPad(r,p){return{l:r.l-p,t:r.t-p,w:r.w+2*p,h:r.h+2*p};}
+function tutTargetRect(){
+  if(!TUT.on||!G)return null;
+  const st=TUT_STEPS[TUT.step];
+  if(st.id==='welcome'){const r=tutElRect('#cv');if(!r)return null;return{l:r.l,t:r.t+r.h*.06,w:Math.max(90,r.w*.40),h:r.h*.88};}
+  if(st.id==='merge'){
+    const p=findMergePair();const a=tutAppRect();
+    const box=u=>{const q=toPage(u.x,u.y);return{l:q.x-a.left-28,t:q.y-a.top-36,w:56,h:72};};
+    if(p)return tutPad(tutUnion(box(p[0]),box(p[1])),4);
+    if(G.units[0])return tutPad(box(G.units[0]),4);
+    return tutElRect('#cv');}
+  if(st.id==='core'){const m=document.querySelector('#modalRoot .modal');return m?tutPad(tutElRect(m),6):null;}
+  if(st.id==='done')return null;
+  if(st.sel){let r=tutElRect(st.sel);if(st.sel2){const r2=tutElRect(st.sel2);if(r&&r2)r=tutUnion(r,r2);}return r?tutPad(r,6):null;}
+  return null;
+}
+function tutLayout(){
+  if(!TUT.on)return;
+  const st=TUT_STEPS[TUT.step],app=tutAppRect(),W=app.width,H=app.height;
+  const t=tutTargetRect();
+  const panes=[$('tutP0'),$('tutP1'),$('tutP2'),$('tutP3')];
+  const ring=$('tutRing'),hand=$('tutHand'),path=$('tutPath');
+  if(!t){panes[0].style.cssText=`left:0;top:0;width:${W}px;height:${H}px`;panes[1].style.cssText=panes[2].style.cssText=panes[3].style.cssText='width:0;height:0';ring.style.display='none';hand.style.display=(st.id==='done'?'none':'block');if(st.id!=='done'){hand.style.left=(W/2-14)+'px';hand.style.top=(H*.22)+'px';}path.innerHTML='';}
+  else{
+    const l=Math.max(0,t.l),tp=Math.max(0,t.t),w=Math.max(8,t.w),h=Math.max(8,t.h);
+    panes[0].style.cssText=`left:0;top:0;width:${W}px;height:${tp}px`;
+    panes[1].style.cssText=`left:0;top:${tp+h}px;width:${W}px;height:${Math.max(0,H-tp-h)}px`;
+    panes[2].style.cssText=`left:0;top:${tp}px;width:${l}px;height:${h}px`;
+    panes[3].style.cssText=`left:${l+w}px;top:${tp}px;width:${Math.max(0,W-l-w)}px;height:${h}px`;
+    ring.style.display='block';ring.style.left=l+'px';ring.style.top=tp+'px';ring.style.width=w+'px';ring.style.height=h+'px';ring.style.borderRadius=st.id==='syn'||st.id==='core'?'14px':'16px';
+    // 손/화살표
+    if(st.id==='merge')tutDrawMergeHint(t,app);
+    else{path.innerHTML='';hand.style.display='block';
+      hand.style.left=Math.min(W-36,l+Math.max(18,w*.7))+'px';hand.style.top=Math.min(H-40,tp+Math.max(10,h*.5))+'px';}
+  }
+  // 말풍선: 타깃을 가리지 않게
+  const bub=$('tutBubble');
+  const bw=bub.offsetWidth||Math.min(332,W-16),bh=bub.offsetHeight||160,pad=8;
+  const cands=[];
+  if(t){cands.push({l:t.l+t.w/2-bw/2,t:t.t+t.h+12},{l:t.l+t.w/2-bw/2,t:t.t-bh-12},{l:t.l+t.w+12,t:t.t+t.h/2-bh/2},{l:t.l-bw-12,t:t.t+t.h/2-bh/2});}
+  cands.push({l:(W-bw)/2,t:Math.max(pad,H*.12)});
+  const ov=(l,tp)=>{if(!t)return 0;return Math.max(0,Math.min(l+bw,t.l+t.w)-Math.max(l,t.l))*Math.max(0,Math.min(tp+bh,t.t+t.h)-Math.max(tp,t.t));};
+  let best=null,sc=1e15;
+  for(const c of cands){c.l=Math.max(pad,Math.min(c.l,W-bw-pad));c.t=Math.max(pad,Math.min(c.t,H-bh-pad));
+    const s=ov(c.l,c.t)*20+(c.t+bh>H-pad?800:0);if(s<sc){sc=s;best=c;}}
+  bub.style.left=best.l+'px';bub.style.top=best.t+'px';
+  // 다음 버튼: 행동 스텝에서는 숨기거나 비활성 (짝이 없으면 합성만 예외)
+  const needAct=st.wait!=='next';
+  const noPair=st.id==='merge'&&!findMergePair();
+  $('tutNext').style.display=(needAct&&!noPair)?'none':'';
+  if(noPair){$('tutNext').textContent='다음 (짝 없음)';$('tutText').innerHTML=st.text+'<br><span style="color:#ffdf85">지금은 합성할 짝이 없어요. 다음으로 넘어가도 돼요.</span>';}
+}
+function tutDrawMergeHint(rect,app){
+  const p=findMergePair(),hand=$('tutHand'),svg=$('tutPath');
+  if(!p){hand.style.display='block';hand.style.left=(rect.l+rect.w/2)+'px';hand.style.top=(rect.t+rect.h/2)+'px';svg.innerHTML='';return;}
+  const A=toPage(p[0].x,p[0].y),B=toPage(p[1].x,p[1].y);
+  const ax=A.x-app.left,ay=A.y-app.top,bx=B.x-app.left,by=B.y-app.top;
+  const k=(Math.sin((performance.now()/700)%(Math.PI*2))*0.5+0.5);
+  const x=ax+(bx-ax)*k,y=ay+(by-ay)*k;
+  hand.style.display='block';hand.style.left=(x-6)+'px';hand.style.top=(y-10)+'px';hand.style.animation='none';
+  svg.setAttribute('width',app.width);svg.setAttribute('height',app.height);
+  svg.innerHTML=`<defs><marker id="tutArr" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#ffd23f"/></marker></defs>
+    <line x1="${ax}" y1="${ay}" x2="${bx}" y2="${by}" stroke="#ffd23f" stroke-width="3" stroke-dasharray="6 6" marker-end="url(#tutArr)" opacity=".9"/>`;
+}
+function tutRender(){
+  if(!TUT.on)return;
+  const st=TUT_STEPS[TUT.step];
+  $('tutKicker').textContent=st.kicker;
+  $('tutText').innerHTML=st.text;
+  $('tutNext').textContent=st.id==='done'?'시작하기!':'다음';
+  $('tutNext').style.display=st.wait==='next'||st.id==='merge'?'':'none';
+  requestAnimationFrame(()=>{tutLayout();});
+}
+(function(){let last=0;function tick(t){if(TUT.on&&t-last>40){last=t;tutLayout();}requestAnimationFrame(tick);}requestAnimationFrame(tick);})();
+window.addEventListener('resize',()=>{if(TUT.on)tutLayout();});
+
 /* ---------- 입력 ---------- */
 function toLocal(ev){const r=cv.getBoundingClientRect();return{x:lx(ev.clientX-r.left),y:ly(ev.clientY-r.top)};}
 const unitAt=(x,y)=>{let b=null,bd=Math.max(30,30*V.s);for(const u of G.units){const d=Math.hypot((u.x-x)*V.kx,(u.y-y)*V.ky);if(d<bd){bd=d;b=u;}}return b;};
@@ -1557,7 +1735,7 @@ cv.addEventListener('pointerup',ev=>{if(!G||!G.drag)return;const d=G.drag;G.drag
   refreshAll();});
 cv.addEventListener('pointercancel',()=>{if(G)G.drag=null;});
 
-(function(){const t=$('title');t.style.backgroundImage=`url(${ART.title})`;$('titleBtn').onclick=()=>{Snd.init();Snd.play('click');t.classList.add('hide');if(G&&G.diff!==normDiff(SAVE.diff)){newRun();refreshAll();}if(window.__showHelpAfterTitle)window.__showHelpAfterTitle();if(G&&G.dailyMsg){G.dailyMsg=false;setTimeout(()=>toast('👑 VIP 일일 보너스: 무료 스핀 +10!'),300);}};})();
+(function(){const t=$('title');t.style.backgroundImage=`url(${ART.title})`;$('titleBtn').onclick=()=>{Snd.init();Snd.play('click');t.classList.add('hide');if(G&&G.diff!==normDiff(SAVE.diff)){newRun();refreshAll();}if(window.__showHelpAfterTitle)window.__showHelpAfterTitle();if(typeof maybeStartTut==='function')setTimeout(maybeStartTut,280);if(G&&G.dailyMsg){G.dailyMsg=false;setTimeout(()=>toast('👑 VIP 일일 보너스: 무료 스핀 +10!'),300);}};})();
 $('stageSelBtn').onclick=()=>{Snd.init();Snd.play('click');openStageSelect(true);};
 $('lever').onclick=()=>{Snd.init();spin();};
 $('spinBtn').onclick=()=>{Snd.init();spin();};
@@ -1580,9 +1758,9 @@ let fpsA=.0167,fpsN=0;
 function frame(t){
   const dtRaw=(t-last)/1000,dt=Math.min(.05,dtRaw);last=t;
   if(G){
-    if(!modalOpen()){
+    if(!modalOpen()&&!(TUT.on&&TUT.hold)){
       for(let i=0;i<G.speed;i++)update(dt);
-      if(G.auto&&!G.spinning){autoT+=dt;if(autoT>.7){autoT=0;
+      if(G.auto&&!G.spinning&&!TUT.on){autoT+=dt;if(autoT>.7){autoT=0;
         if(G.phase==='prep'){if(G.freeSpins>0)spin();else{autoMerge2();startWave();}}}}
     }
     hudT+=dt;if(hudT>.12){hudT=0;refreshHud();}
@@ -1594,12 +1772,13 @@ function frame(t){
 /* ---------- 시작 ---------- */
 resizeView();newRun();refreshAll();
 window.addEventListener('keydown',e=>{if(e.code==='Space'){e.preventDefault();if(!$('title').classList.contains('hide'))return;spin();}});
-let needHelp=!SAVE.seenHelp;window.__showHelpAfterTitle=()=>{if(needHelp){needHelp=false;SAVE.seenHelp=true;save();setTimeout(openHelp,300);}};
+let needHelp=!SAVE.seenHelp;window.__showHelpAfterTitle=()=>{if(!needHelp)return;if(!SAVE.tutorialDone&&!tutHarnessSkip())return;needHelp=false;SAVE.seenHelp=true;save();setTimeout(openHelp,300);};
 requestAnimationFrame(frame);
 window.__T={get G(){return G;},get SAVE(){return SAVE;},update,spin,startWave,autoMerge,newRun,modalOpen,closeAll,applyCore,reviveRun,rerollUnit,
   spawnUnit,recalcAll,doMerge,mergeable,absorb,mergeSet,toPage,V,startStage,findMergePair,resizeView,openStageSelect,hitVfx,spawnEnemy,
   get STAGES(){return STAGES;},bossOf,stageHp,stageDmg,stageSpd,stageArm,loadSave,get QL(){return QL;},PP,
   setDiff,diffOf,metaEarned,buildQueue,awardMeta,victory,get DIFF(){return DIFF;},WALK_MUL,NORM_MOB_HP,APPR_MIN,GATE_X,SPAWN_X,
+  tutStart,tutEnd,tutReplay,tutOnAction,maybeStartTut,get TUT(){return TUT;},tutActive:()=>!!TUT.on,tutStep:()=>TUT.on?TUT_STEPS[TUT.step].id:'',
   setSave(o){Object.assign(SAVE.own,o);save();}};
 window.addEventListener('error',e=>{window.__errs=(window.__errs||[]).concat(String(e.message));});
 </script>
