@@ -21,6 +21,17 @@ button:disabled{opacity:.45;cursor:not-allowed}
 #waveBadge{font-size:10px;font-weight:700;border-radius:6px;padding:1px 5px;margin-top:2px;width:fit-content;display:none}
 #waveBadge.judg{display:block;background:#7a2fd0;color:#fff}
 #waveBadge.boss{display:block;background:var(--red);color:#fff}
+.badgerow{display:flex;align-items:center;gap:4px;margin-top:2px;flex-wrap:wrap}
+.diffb{font-size:10px;font-weight:800;border-radius:6px;padding:1px 6px;letter-spacing:-.2px;line-height:1.4}
+.diffb.normal{background:#2a4a7a;color:#d7e8ff}
+.diffb.hard{background:#8a1e2e;color:#ffd4da}
+.difrow{display:flex;align-items:center;justify-content:center;gap:8px;margin:0 0 8px;font-weight:700}
+.difrow>span{font-size:13px;color:var(--dim)}
+button.dif{padding:6px 14px;border-radius:10px;background:#1c1633;border:2px solid #fff2;font-weight:800;color:#c8d0e8}
+button.dif.on{border-color:var(--gold);background:#3a2a10;color:var(--gold2)}
+button.dif.hard.on{border-color:#ff6b81;background:#4a1520;color:#ffd0d6}
+.difhint{text-align:center;font-size:11px;color:var(--dim);margin:0 0 10px;line-height:1.4}
+.card.stg .stt{font-size:16px;letter-spacing:-1px;white-space:nowrap}
 .hpbar{position:relative;flex:1;height:20px;background:#0008;border-radius:10px;overflow:hidden;border:1px solid #fff2}
 #hpFill{height:100%;width:100%;background:linear-gradient(#ff6b81,#c92a47);transition:width .2s}
 #hpTxt{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;text-shadow:0 1px 2px #000}
@@ -168,7 +179,7 @@ table.pt td{padding:3px 4px;border-bottom:1px solid #fff1}
 <body>
 <div id="app">
   <header id="top">
-    <div class="wv"><b id="waveTxt">웨이브 1</b><span id="waveBadge"></span></div>
+    <div class="wv"><b id="waveTxt">웨이브 1</b><span class="badgerow"><span id="diffBadge" class="diffb normal">보통</span><span id="waveBadge"></span></span></div>
     <div class="hpbar"><div id="hpFill"></div><div id="hpTxt">❤ 20/20</div></div>
     <div class="res">🪙<b id="gold">0</b></div>
     <div class="res">💎<b id="metaTxt">0</b></div>
@@ -228,6 +239,19 @@ const CELLX=[62,112,162,212], CELLY=[56,140,224];
    적은 PATH_W(510) 너머에서 스폰해 더 긴 길을 걷고, GATE_X(360)에 들어서면 예전과 같은 속도로 이동한다.
    접근 구간의 빠른 이동으로 웨이브 길이와 난이도를 거의 유지한다. */
 const PATH_W=510, GATE_X=CFG.W, SPAWN_X=PATH_W+12, SPLIT_X=236, SPLIT_FR=.56;
+/* 난이도: 보통=기준, 어려움=체력+50%·공격+30%·이동+10%·개체수+25%·보상+50%.
+   접근로 이동은 약 0.6초, 전투 이동은 양쪽 모두 ×1.27.
+   보통은 빨라진 도착을 상쇄하려고 일반 적 체력만 ×0.88 (보스는 그대로). */
+const WALK_MUL=1.27, NORM_MOB_HP=.88, APPR_MIN=270;
+const DIFF={
+  normal:{id:'normal',n:'보통',hp:1,dmg:1,spd:1,count:1,gold:1,meta:1},
+  hard:{id:'hard',n:'어려움',hp:1.5,dmg:1.3,spd:1.1,count:1.25,gold:1.5,meta:1.5}
+};
+const normDiff=id=>id==='hard'?'hard':'normal';
+function diffOf(){return DIFF[normDiff((G&&G.diff)!=null?G.diff:SAVE.diff)];}
+function setDiff(id){SAVE.diff=normDiff(id);save();
+  if(G&&G.wave===1&&G.phase==='prep'&&!G.kills&&!G.enemies.length)G.diff=SAVE.diff;
+  if(typeof refreshHud==='function')refreshHud();}
 const $=id=>document.getElementById(id);
 const rnd=(a,b)=>a+Math.random()*(b-a);
 const ri=(a,b)=>Math.floor(rnd(a,b+1));
@@ -238,12 +262,12 @@ const later=(fn,ms)=>window.__instant?fn():setTimeout(fn,ms);
 const RACES=['human','elf','dwarf','orc','undead'];
 function defSave(){return{best:0,meta:0,up:{gold:0,hp:0,atk:0,spin:0},
   own:{leg:{human:false,elf:false,dwarf:false,orc:false,undead:false},core:0,revive:0,goldN:0,goldRace:'human',optSlots:0,reroll:0,noads:false,noadsBonus:false,bonusGold:0,vip:false},dailyDate:'',
-  codex:{},mute:false,runs:0,clears:0,seenHelp:false,buys:0,stageUnlock:1,stageClear:{},curStage:1,bossSeen:{}};}
+  codex:{},mute:false,runs:0,clears:0,seenHelp:false,buys:0,stageUnlock:1,stageClear:{},stageHard:{},curStage:1,bossSeen:{},diff:'normal'};}
 function loadSave(){try{const s=JSON.parse(localStorage.getItem(SAVE_KEY)||'null');const d=defSave();
   if(s){Object.assign(d,s);d.up=Object.assign(defSave().up,s.up||{});d.own=Object.assign(defSave().own,s.own||{});d.own.leg=Object.assign(defSave().own.leg,(s.own||{}).leg||{});d.codex=s.codex||{};
     if(s.stageUnlock==null){d.stageUnlock=s.clears>0?2:1;d.stageClear=s.clears>0?{1:true}:{};d.curStage=1;}   // 기존 저장 마이그레이션: 1스테이지 클리어 이력이 있으면 2스테이지 해금
-    d.stageClear=Object.assign({},d.stageClear||{});d.bossSeen=Object.assign({},d.bossSeen||{});
-    d.stageUnlock=Math.max(1,Math.min(11,d.stageUnlock|0||1));d.curStage=Math.max(1,Math.min(d.stageUnlock,d.curStage|0||1));}return d;}catch(e){return defSave();}}
+    d.stageClear=Object.assign({},d.stageClear||{});d.stageHard=Object.assign({},d.stageHard||{});d.bossSeen=Object.assign({},d.bossSeen||{});
+    d.diff=normDiff(s.diff);d.stageUnlock=Math.max(1,Math.min(11,d.stageUnlock|0||1));d.curStage=Math.max(1,Math.min(d.stageUnlock,d.curStage|0||1));}return d;}catch(e){return defSave();}}
 let SAVE=loadSave();
 function save(){try{localStorage.setItem(SAVE_KEY,JSON.stringify(SAVE));}catch(e){}}
 
@@ -427,7 +451,7 @@ function markCodex(u){const k=u.kind==='legend'?'L_'+u.type:u.type+u.star;if(!SA
 
 function newRun(){
   const sp=G?G.speed:1,au=G?G.auto:false;
-  G={phase:'prep',stage:Math.max(1,Math.min(SAVE.stageUnlock||1,SAVE.curStage||1)),shake:0,flashA:0,redA:0,infoOpen:false,wave:1,baseMax:CFG.baseHp+SAVE.up.hp*3,gold:CFG.startGold+SAVE.up.gold*20+SAVE.own.bonusGold,
+  G={phase:'prep',stage:Math.max(1,Math.min(SAVE.stageUnlock||1,SAVE.curStage||1)),diff:normDiff(SAVE.diff),shake:0,flashA:0,redA:0,infoOpen:false,wave:1,baseMax:CFG.baseHp+SAVE.up.hp*3,gold:CFG.startGold+SAVE.up.gold*20+SAVE.own.bonusGold,
    units:[],enemies:[],queue:[],fx:[],items:{},freeSpins:CFG.freeSpins,freeBonus:0,extraSpins:0,adSpins:0,line2x:0,pity:0,jp:0,
    kills:0,summons:0,merges:0,spinsTotal:0,rerolls:0,usedAdRevive:false,metaAwarded:0,time:0,spinning:false,uid:1,selected:null,
    speed:sp,auto:au,spawnT:0,spawnInt:1,waveTotal:0,waveDone:0,mod:null,syn:{cnt:{},lvl:{},mul:1,all:0},
@@ -573,7 +597,7 @@ function resolveSpin(g){
 function addFx(f){if(G.fx.length<240)G.fx.push(Object.assign({age:0},f));}
 function buildQueue(w){
   const horde=G.mod&&G.mod.id==='horde';
-  const n=Math.round((5+w*1.1)*(horde?1.6:1));
+  const n=Math.round((5+w*1.1)*(horde?1.6:1)*diffOf().count);
   const kinds=Object.keys(ENM).filter(k=>ENM[k].unlock<=w);
   const wt=k=>ENM[k].w*(k==='slime'?Math.max(.15,1-w*.07):1);
   const q=[];for(let i=0;i<n;i++){let tot=kinds.reduce((a,k)=>a+wt(k),0),r=Math.random()*tot;let pick=kinds[0];for(const k of kinds){r-=wt(k);if(r<=0){pick=k;break;}}q.push(pick);}
@@ -583,7 +607,7 @@ function buildQueue(w){
 function startWave(){
   if(G.phase!=='prep'||G.spinning||modalOpen())return;
   G.phase='combat';G.mod=modOf(G.wave);G.queue=buildQueue(G.wave);G.waveTotal=G.queue.length;G.waveDone=0;
-  G.spawnInt=Math.max(.45,1.1-G.wave*.02);G.spawnT=.2;recalcAll();
+  G.spawnInt=Math.max(.38,(1.1-G.wave*.02)*.85);G.spawnT=.08;recalcAll();
   const b=bossOf(G.wave);
   if(b){banner(`${b.paywall?'⚠️ ':''}보스 · ${b.n}`,true);Snd.play('boss');}
   else if(G.mod)banner('심판 · '+G.mod.n+' ('+G.mod.d+')',false);
@@ -592,11 +616,11 @@ function startWave(){
 }
 function spawnEnemy(kind,opt={}){
   const w=G.wave;let d,boss=false,key=kind;
-  const sid=G.stage||1,hm=stageHp(sid)*Math.pow(CFG.hpGrow,w-1)*(G.mod&&G.mod.id==='steel'?1.5:1)*(G.mod&&G.mod.id==='horde'?.7:1);
-  const dm=(1+CFG.dmgGrow*(w-1))*stageDmg(sid);const stg=STAGES[sid-1];
+  const sid=G.stage||1,D=diffOf(),hm=stageHp(sid)*Math.pow(CFG.hpGrow,w-1)*(G.mod&&G.mod.id==='steel'?1.5:1)*(G.mod&&G.mod.id==='horde'?.7:1);
+  const dm=(1+CFG.dmgGrow*(w-1))*stageDmg(sid)*D.dmg;const stg=STAGES[sid-1];
   if(kind==='BOSS'){const b=bossOf(w);boss=true;key=b.k;
-    d={e:b.e,n:b.n,hp:b.hp*(G.mod&&G.mod.id==='steel'?1.5:1),spd:b.spd,dmg:b.dmg,gold:b.gold,armor:b.armor,base:b.base,row:1,reach:36,size:44,enr:b.enr,sum:b.summon||0,tint:(sid>1&&w!==30)?stg.tint:null,aura:sid>1?stg.aura:null,bid:sid+'_'+w};if(!SAVE.bossSeen[d.bid]){SAVE.bossSeen[d.bid]=1;save();}}
-  else{const k=ENM[kind];d={e:k.e,n:k.n,hp:k.hp*hm,spd:k.spd*stageSpd(sid)*(G.mod&&G.mod.id==='rage'?1.4:1),dmg:k.dmg*dm,gold:k.gold*(1+.04*w)*stageGold(sid),armor:Math.min(.85,(k.armor||0)+stageArm(sid)),tint:sid>1?stg.tint:null,base:1,row:opt.row!=null?opt.row:ri(0,2),reach:26,size:24,regen:k.regen||0};}
+    d={e:b.e,n:b.n,hp:b.hp*(G.mod&&G.mod.id==='steel'?1.5:1)*D.hp,spd:b.spd*WALK_MUL*D.spd,dmg:b.dmg*D.dmg,gold:b.gold*D.gold,armor:b.armor,base:b.base,row:1,reach:36,size:44,enr:b.enr,sum:b.summon||0,tint:(sid>1&&w!==30)?stg.tint:null,aura:sid>1?stg.aura:null,bid:sid+'_'+w};if(!SAVE.bossSeen[d.bid]){SAVE.bossSeen[d.bid]=1;save();}}
+  else{const k=ENM[kind];d={e:k.e,n:k.n,hp:k.hp*hm*NORM_MOB_HP*D.hp,spd:k.spd*stageSpd(sid)*(G.mod&&G.mod.id==='rage'?1.4:1)*WALK_MUL*D.spd,dmg:k.dmg*dm,gold:k.gold*(1+.04*w)*stageGold(sid)*D.gold,armor:Math.min(.85,(k.armor||0)+stageArm(sid)),tint:sid>1?stg.tint:null,base:1,row:opt.row!=null?opt.row:ri(0,2),reach:26,size:24,regen:k.regen||0};}
   G.enemies.push({...d,key,boss,maxhp:d.hp,x:opt.x||SPAWN_X,y:CELLY[d.row],atkT:0,flash:0,dead:false,age:0,sumT:d.sum||0,march:1});
 }
 function killEnemy(e,by){
@@ -660,7 +684,7 @@ function update(dt){
         addFx({t:'text',x:blk.x,y:blk.y-18,s:'-'+Math.round(d),col:'#ff6b81',life:.5});
         if(blk.st.thorns>0){e.hp-=d*blk.st.thorns*3;if(e.hp<=0)killEnemy(e,blk);}
       }e.march=0;}
-    else{const sp=e.spd*(e.rage>1?e.rage:1);e.x-=(e.x>GATE_X?Math.max(sp*4,120):sp)*dt;e.march=1;
+    else{const sp=e.spd*(e.rage>1?e.rage:1);e.x-=(e.x>GATE_X?Math.max(sp*8,APPR_MIN):sp)*dt;e.march=1;
       if(e.x<=44){e.dead=true;G.waveDone++;if(e.boss)G.bossLeft=Math.round(e.hp/e.maxhp*100);G.baseHp-=e.boss?e.base:1;
         addFx({t:'text',x:50,y:e.y-10,s:'기지 피격!',col:'#ff6b81',life:.8,big:1});Snd.play('err');G.shake=Math.max(G.shake,e.boss?10:4);G.redA=.45;
         if(G.baseHp<=0){G.baseHp=0;}}}
@@ -679,9 +703,9 @@ function update(dt){
 }
 function waveClear(){
   G.phase='cleared';
-  const w=G.wave;const bonus=20+3*w+(isJudg(w)?30:0)+(BOSS[w]?40:0);G.gold+=Math.floor(bonus*(1+cnt('gold')*.25));
+  const w=G.wave;const bonus=20+3*w+(isJudg(w)?30:0)+(BOSS[w]?40:0);const got=Math.floor(bonus*(1+cnt('gold')*.25)*diffOf().gold);G.gold+=got;
   G.units.forEach(u=>u.hp=u.st.hp);
-  Snd.play('win');banner('웨이브 '+w+' 클리어! +'+bonus+'🪙',false);
+  Snd.play('win');banner('웨이브 '+w+' 클리어! +'+got+'🪙',false);
   if(w>SAVE.best){SAVE.best=w;save();}
   const g=G;
   if(w>=CFG.finalWave){later(()=>{if(G===g&&G.phase==='cleared')victory();},900);return;}
@@ -695,7 +719,7 @@ function nextWave(){
   if(b)toast(`⚠️ 다음은 보스 웨이브: ${b.n}${b.paywall?' (강적!)':''}`);else if(m)toast(`다음은 심판 웨이브 · ${m.n}: ${m.d}`);
 }
 /* ---------- 메타/종료 ---------- */
-function metaEarned(){return Math.floor(G.wave*1.5+G.kills/25)+(G.cleared?30:0);}
+function metaEarned(){return Math.floor((G.wave*1.5+G.kills/25+(G.cleared?30:0))*diffOf().meta);}
 function awardMeta(){const t=metaEarned();const d=t-G.metaAwarded;if(d>0){SAVE.meta+=d;G.metaAwarded=t;}
   if(G.wave>SAVE.best)SAVE.best=G.wave;save();return d;}
 function defeat(){
@@ -703,7 +727,8 @@ function defeat(){
   const g=G;later(()=>{if(G!==g||G.phase!=='over')return;if(isPaywall(G.wave))openPaywallOffer();else openGameOver();},700);
 }
 function victory(){G.phase='clear';G.cleared=true;SAVE.clears++;SAVE.best=Math.max(SAVE.best,CFG.finalWave);
-  SAVE.stageClear[G.stage]=true;SAVE.stageUnlock=Math.max(SAVE.stageUnlock,Math.min(STAGES.length,G.stage+1));awardMeta();Snd.play('clear');refreshAll();openVictory();}
+  SAVE.stageClear[G.stage]=true;if(G.diff==='hard')SAVE.stageHard[G.stage]=true;
+  SAVE.stageUnlock=Math.max(SAVE.stageUnlock,Math.min(STAGES.length,G.stage+1));awardMeta();Snd.play('clear');refreshAll();openVictory();}
 function reviveRun(){
   G.baseHp=G.baseMax;G.enemies=[];G.queue=[];G.phase='prep';G.mod=null;G.freeSpins=Math.max(G.freeSpins,2);G.revivesUsed++;
   G.units.forEach(u=>u.hp=u.st.hp);recalcAll();Snd.play('buy');refreshAll();
@@ -1161,6 +1186,7 @@ const img=(r,t,cls='ficon',bg=true)=>`<img class="${cls}" src="${iconUrl(r,t,bg)
 function refreshHud(){
   if(!G)return;
   $('waveTxt').textContent=`${G.stage>1?'S'+G.stage+'·':''}웨이브 ${G.wave}/${CFG.finalWave}`;
+  const db=$('diffBadge'),D=diffOf();if(db){db.textContent=D.n;db.className='diffb '+D.id;}
   const bd=$('waveBadge'),b=bossOf(G.wave),m=modOf(G.wave);
   if(b){bd.className='boss';bd.textContent='보스'+(b.paywall?' · 강적':'');}
   else if(m){bd.className='judg';bd.textContent='심판 · '+m.n;}else bd.className='';
@@ -1395,7 +1421,8 @@ function openHelp(){
   const ov=modal(`<h2>📖 도움말</h2>
    <h3>🎰 소환 스핀</h3><p>3×3 슬롯의 심볼은 <b>5개 종족</b>(인간·엘프·드워프·오크·언데드)! 가로·세로·대각선 <b>같은 종족 3개</b>가 맞으면 그 종족 유닛이 소환돼요. 🌈 프리즘은 와일드, 👑 왕관 3개는 미스릴 유닛! <b>풀보드 잭팟</b>·잭팟 게이지도 있어요.</p>
    <h3>🔗 합성 = 장비 업그레이드</h3><p><b>같은 단계 유닛</b>을 끌어다 놓으면 합성! <b>종족이 달라도 OK</b> — 합쳐진 유닛은 <b>끌어다 놓은 대상(B)의 종족</b>을 유지해요. 같은 종족끼리 합치면 종족 시너지도 챙길 수 있어요. <b>천옷 → 가죽 → 철 → 미스릴 → 황금</b> 갑옷·무기로 눈에 띄게 강해져요. 5단계 <b>황금 장비</b>가 최종이에요. (🔗 자동 합성: 같은 종족 쌍을 먼저, 없으면 같은 단계의 다른 종족 쌍을 합쳐요)</p>
-   <h3>🗺️ 스테이지 (총 11개)</h3><p>스테이지 1을 클리어하면 스테이지 2가 열리고, 이후 하나씩 열려요. 총 <b>11개 스테이지</b>(각 30웨이브 · 10웨이브 중간보스 · 15웨이브 강적 · 20웨이브 보스 · 30웨이브 최종보스)마다 새 전장과 전용 최종 보스가 있고, 스테이지가 오를수록 적의 체력·공격·속도·방어가 강해져요. 타이틀의 <b>스테이지 선택</b>이나 ⚙️ 설정에서 고를 수 있어요.</p>
+   <h3>🗺️ 스테이지 (총 11개)</h3><p>스테이지 1을 클리어하면 스테이지 2가 열리고, 이후 하나씩 열려요. 총 <b>11개 스테이지</b>(각 30웨이브 · 10웨이브 중간보스 · 15웨이브 강적 · 20웨이브 보스 · 30웨이브 최종보스)마다 새 전장과 전용 최종 보스가 있고, 스테이지가 오를수록 적의 체력·공격·속도·방어가 강해져요. 타이틀의 <b>스테이지 선택</b>이나 ⚙️ 설정에서 고를 수 있어요. 어느 난이도로 깨든 다음 스테이지가 열려요.</p>
+   <h3>⚖️ 난이도</h3><p><b>보통</b>과 <b>어려움</b> 두 가지예요. 스테이지 선택 화면이나 ⚙️ 설정에서 고를 수 있고, 선택한 난이도는 저장돼요 (기본은 보통). <b>어려움</b>은 적 체력 +50%, 공격력 +30%, 이동이 조금 더 빠르고 웨이브마다 적이 더 많아요. 대신 골드와 💎 보상이 +50%예요. 어려움으로 클리어하면 스테이지 카드에 👑이 붙어요. 강적 보스의 갑옷 규칙은 두 난이도 모두 같아요.</p>
    <h3>🧬 종족 시너지</h3><p>같은 종족이 2·4·6기면 시너지! 인간=아군 전체 공격력, 엘프=공속, 드워프=체력·방어, 오크=공격력, 언데드=흡혈. 5종족이 모두 있으면 보너스!</p>
    <h3>🎲 랜덤 옵션</h3><p>소환된 유닛마다 랜덤 옵션(공속·흡혈·치명타 등)이 붙고, 합성하면 더 좋은 옵션이 남아요. 리롤도 가능!</p>
    <h3>👹 어둠의 마왕군</h3><p>슬라임 · 고블린 · 늑대(빠름) · 해골 병사 · 트롤(재생) · 암흑 기사(갑옷)가 기지(왼쪽)로 몰려와요. 5·25웨이브는 <b>심판 웨이브</b>(특수 규칙), 10 <b>고블린 왕</b> · 15 <b>붉은 비룡</b> · 20 <b>리치</b>(해골 소환) · 30 <b>마왕 드래곤</b>은 보스! 웨이브마다 <b>코어 3택1</b>.</p>
@@ -1403,9 +1430,17 @@ function openHelp(){
    <div class="btns"><button class="bigbtn gold" data-ok>알겠어요!</button></div>`);
   bind(ov,'[data-ok]',()=>ov.remove());
 }
+function diffToggleHtml(){const cur=normDiff(SAVE.diff);
+  return`<div class="difrow" data-difbar><span>난이도</span>
+    <button type="button" class="dif ${cur!=='hard'?'on':''}" data-diff="normal">보통</button>
+    <button type="button" class="dif hard ${cur==='hard'?'on':''}" data-diff="hard">어려움</button></div>
+    <p class="difhint">어려움: 적 체력 +50% · 공격 +30% · 더 빠르고 많음 · 보상 +50%${G&&G.diff&&G.diff!==cur&&(G.wave>1||G.kills>0)?'<br>지금 판은 <b>'+DIFF[G.diff].n+'</b>으로 진행 중 · 다음 판부터 바뀌어요':''}</p>`;}
 function openSettings(){
-  const ov=modal(`<h2>⚙️ 설정</h2><div class="btns" style="flex-direction:column"><button data-m>${SAVE.mute?'🔇 소리 꺼짐 (누르면 켜기)':'🔊 소리 켜짐 (누르면 끄기)'}</button><button data-new>🔄 현재 판 포기하고 새 게임</button><button data-stg>🗺️ 스테이지 선택</button><button data-reset class="bigbtn red">🗑 저장 데이터 전체 초기화</button></div>
+  const ov=modal(`<h2>⚙️ 설정</h2>
+   ${diffToggleHtml()}
+   <div class="btns" style="flex-direction:column"><button data-m>${SAVE.mute?'🔇 소리 꺼짐 (누르면 켜기)':'🔊 소리 켜짐 (누르면 끄기)'}</button><button data-new>🔄 현재 판 포기하고 새 게임</button><button data-stg>🗺️ 스테이지 선택</button><button data-reset class="bigbtn red">🗑 저장 데이터 전체 초기화</button></div>
    <p style="text-align:center;color:var(--dim);margin-top:10px">최고 기록: 웨이브 ${SAVE.best} · 클리어 ${SAVE.clears}회 · 시작 ${SAVE.runs}회<br>결제 모드: ${PAYMENT_MODE==='TEST'?'🧪 테스트 (실결제 없음)':'LIVE'} · 통화 ${PRICING.currency}</p>`);
+  bind(ov,'[data-diff]',el=>{setDiff(el.dataset.diff);ov.remove();openSettings();});
   bind(ov,'[data-m]',()=>{SAVE.mute=!SAVE.mute;save();ov.remove();refreshHud();openSettings();});
   bind(ov,'[data-new]',()=>{closeAll();awardMeta();newRun();refreshAll();});
   bind(ov,'[data-stg]',()=>{closeAll();openStageSelect(false);});
@@ -1430,7 +1465,7 @@ function openItemPick(){
   const ov=modal(`<h2>🎁 코어 선택 (3택1)</h2><p style="text-align:center">다음 웨이브를 위한 코어를 하나 고르세요</p><div class="cards">${cs.map(c=>`<button class="card r${c.r}" data-core="${c.id}"><div class="ic">${c.e}</div><div><b>${c.n}</b>${(G.items[c.id]||0)?` <span style="color:#6fe39a">(보유 ×${G.items[c.id]})</span>`:''}<small>${c.d}</small></div></button>`).join('')}</div>`,{dismiss:false});
   bind(ov,'[data-core]',el=>{applyCore(el.dataset.core);ov.remove();Snd.play('buy');nextWave();});
 }
-function statsHtml(){return`<table class="pt"><tr><td>도달 웨이브</td><td><b>${G.wave}</b> / ${CFG.finalWave}</td></tr><tr><td>처치한 적</td><td>${fmt(G.kills)}</td></tr><tr><td>소환 / 합성</td><td>${G.summons} / ${G.merges}</td></tr><tr><td>최고 장비 단계</td><td>${TNAME[G.maxTier]}</td></tr><tr><td>사용한 스핀</td><td>${G.spinsTotal}</td></tr><tr><td>최고 웨이브 기록</td><td><b style="color:#ffdf85">${SAVE.best}</b></td></tr><tr><td>이번 판 획득 💎</td><td>+${G.metaAwarded}</td></tr></table>`;}
+function statsHtml(){return`<table class="pt"><tr><td>난이도</td><td><b>${diffOf().n}</b></td></tr><tr><td>도달 웨이브</td><td><b>${G.wave}</b> / ${CFG.finalWave}</td></tr><tr><td>처치한 적</td><td>${fmt(G.kills)}</td></tr><tr><td>소환 / 합성</td><td>${G.summons} / ${G.merges}</td></tr><tr><td>최고 장비 단계</td><td>${TNAME[G.maxTier]}</td></tr><tr><td>사용한 스핀</td><td>${G.spinsTotal}</td></tr><tr><td>최고 웨이브 기록</td><td><b style="color:#ffdf85">${SAVE.best}</b></td></tr><tr><td>이번 판 획득 💎</td><td>+${G.metaAwarded}</td></tr></table>`;}
 function reviveButtons(ov){
   bind(ov,'[data-ad]',()=>{if(G.usedAdRevive)return;showRewardedAd(()=>{G.usedAdRevive=true;closeAll();reviveRun();banner('부활!',false);});});
   bind(ov,'[data-rv]',()=>{if(SAVE.own.revive<=0)return;SAVE.own.revive--;save();closeAll();reviveRun();banner('부활!',false);});
@@ -1480,17 +1515,21 @@ function openVictory(){
 }
 /* ---------- 스테이지 선택 ---------- */
 function openStageSelect(fromTitle){
-  const cards=STAGES.map(st=>{const lock=st.id>SAVE.stageUnlock,clr=!!SAVE.stageClear[st.id],cur=(G&&G.stage===st.id);
+  const cards=STAGES.map(st=>{const lock=st.id>SAVE.stageUnlock,clr=!!SAVE.stageClear[st.id],hard=!!SAVE.stageHard[st.id],cur=(G&&G.stage===st.id);
     return`<button class="card stg ${lock?'lock':''} ${cur?'cur':''}" data-st="${st.id}">
      <span class="th"><img src="${ART[st.bg]||''}" alt="">${lock?'<i>🔒</i>':''}</span>
      <span class="tx"><b>스테이지 ${st.id} · ${lock?'???':st.n}</b><small>${lock?'이전 스테이지를 클리어하면 열려요':st.theme}</small><small>${lock?'':'👹 최종 보스 · '+st.bn[30]}</small></span>
-     <span class="stt">${clr?'✅':lock?'🔒':cur?'▶':'⚔️'}</span></button>`;}).join('');
-  const ov=modal(`<h2>🗺️ 스테이지 선택</h2><p style="text-align:center;font-size:11.5px;margin:0 0 8px">스테이지를 클리어하면 다음 스테이지가 열려요 (총 ${STAGES.length}개 · 각 30웨이브)<br><span style="color:var(--dim)">진행도: ${Object.keys(SAVE.stageClear).filter(k=>SAVE.stageClear[k]).length}/${STAGES.length} 클리어</span></p><div class="cards">${cards}</div>`);
+     <span class="stt">${lock?'🔒':(clr?'✅':'')+(hard?'👑':(!clr?(cur?'▶':'⚔️'):''))}</span></button>`;}).join('');
+  const nClr=Object.keys(SAVE.stageClear).filter(k=>SAVE.stageClear[k]).length,nHard=Object.keys(SAVE.stageHard).filter(k=>SAVE.stageHard[k]).length;
+  const ov=modal(`<h2>🗺️ 스테이지 선택</h2>
+   ${diffToggleHtml()}
+   <p style="text-align:center;font-size:11.5px;margin:0 0 8px">스테이지를 클리어하면 다음 스테이지가 열려요 (총 ${STAGES.length}개 · 각 30웨이브)<br><span style="color:var(--dim)">진행도: ${nClr}/${STAGES.length} 클리어 · 어려움 👑 ${nHard}/${STAGES.length}</span></p><div class="cards">${cards}</div>`);
   if(fromTitle){$('modalRoot').style.zIndex=60;const rm=ov.remove.bind(ov);ov.remove=()=>{rm();$('modalRoot').style.zIndex='';};}
+  bind(ov,'[data-diff]',el=>{setDiff(el.dataset.diff);const z=$('modalRoot').style.zIndex;ov.remove();openStageSelect(fromTitle);if(fromTitle)$('modalRoot').style.zIndex=z;});
   bind(ov,'[data-st]',el=>{const n=+el.dataset.st;
     if(n>SAVE.stageUnlock){toast('🔒 이전 스테이지를 먼저 클리어하세요');Snd.play('err');return;}
     if(!fromTitle&&G&&G.wave>1&&G.stage!==n&&!confirm('진행 중인 판을 포기하고 스테이지 '+n+'을(를) 시작할까요?'))return;
-    closeAll();startStage(n);$('title').classList.add('hide');toast(`스테이지 ${n} · ${STAGES[n-1].n}`);});
+    closeAll();startStage(n);$('title').classList.add('hide');toast(`스테이지 ${n} · ${STAGES[n-1].n} · ${diffOf().n}`);});
 }
 
 /* ---------- 입력 ---------- */
@@ -1518,7 +1557,7 @@ cv.addEventListener('pointerup',ev=>{if(!G||!G.drag)return;const d=G.drag;G.drag
   refreshAll();});
 cv.addEventListener('pointercancel',()=>{if(G)G.drag=null;});
 
-(function(){const t=$('title');t.style.backgroundImage=`url(${ART.title})`;$('titleBtn').onclick=()=>{Snd.init();Snd.play('click');t.classList.add('hide');if(window.__showHelpAfterTitle)window.__showHelpAfterTitle();if(G&&G.dailyMsg){G.dailyMsg=false;setTimeout(()=>toast('👑 VIP 일일 보너스: 무료 스핀 +10!'),300);}};})();
+(function(){const t=$('title');t.style.backgroundImage=`url(${ART.title})`;$('titleBtn').onclick=()=>{Snd.init();Snd.play('click');t.classList.add('hide');if(G&&G.diff!==normDiff(SAVE.diff)){newRun();refreshAll();}if(window.__showHelpAfterTitle)window.__showHelpAfterTitle();if(G&&G.dailyMsg){G.dailyMsg=false;setTimeout(()=>toast('👑 VIP 일일 보너스: 무료 스핀 +10!'),300);}};})();
 $('stageSelBtn').onclick=()=>{Snd.init();Snd.play('click');openStageSelect(true);};
 $('lever').onclick=()=>{Snd.init();spin();};
 $('spinBtn').onclick=()=>{Snd.init();spin();};
@@ -1560,6 +1599,7 @@ requestAnimationFrame(frame);
 window.__T={get G(){return G;},get SAVE(){return SAVE;},update,spin,startWave,autoMerge,newRun,modalOpen,closeAll,applyCore,reviveRun,rerollUnit,
   spawnUnit,recalcAll,doMerge,mergeable,absorb,mergeSet,toPage,V,startStage,findMergePair,resizeView,openStageSelect,hitVfx,spawnEnemy,
   get STAGES(){return STAGES;},bossOf,stageHp,stageDmg,stageSpd,stageArm,loadSave,get QL(){return QL;},PP,
+  setDiff,diffOf,metaEarned,buildQueue,awardMeta,victory,get DIFF(){return DIFF;},WALK_MUL,NORM_MOB_HP,APPR_MIN,GATE_X,SPAWN_X,
   setSave(o){Object.assign(SAVE.own,o);save();}};
 window.addEventListener('error',e=>{window.__errs=(window.__errs||[]).concat(String(e.message));});
 </script>
